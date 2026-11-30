@@ -6,6 +6,7 @@ import trashRouter from '@/routes/trash.routes';
 import integrationRouter from '@/routes/integration.routes';
 import adminOrgRouter from '@/routes/organization.routes';
 import chatRouter from '@/routes/chat.routes';
+import inviteRouter from '@/routes/invite.routes';
 import { apiLimiter } from '@/middlewares/rateLimiter.middleware';
 import { ensureBucketExists } from '@/services/storage.service';
 import { errorHandler } from '@/middlewares/errorhandler.middleware';
@@ -70,6 +71,7 @@ app.use('/api/files', fileRouter);
 app.use('/api/trash', trashRouter);
 app.use('/api/integrations', integrationRouter);
 app.use('/api/admin/organizations', adminOrgRouter);
+app.use('/api/invites', inviteRouter);
 app.use('/api/chat', chatRouter);
 
 // Global Error handler must be the last middleware mounted

@@ -4,6 +4,7 @@ import { users } from '@/db/schema';
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
 } from '@/errors/app.error';
@@ -29,6 +30,7 @@ import { generateSecret, generateURI, verifySync } from 'otplib';
 import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 import type { VerifyPayload } from '@/types';
+import { findPendingInviteByEmail, markInviteAccepted } from './invite.service';
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 
@@ -550,6 +552,14 @@ export const googleSignInUser = async (idToken: string, req: Request) => {
     .limit(1);
 
   if (!user) {
+    const pendingInvite = await findPendingInviteByEmail(email);
+
+    if (!pendingInvite) {
+      throw new ForbiddenError(
+        'Sign up is invite-only. Please request an invitation from your organization administrator',
+      );
+    }
+
     [user] = await db
       .insert(users)
       .values({
@@ -560,6 +570,8 @@ export const googleSignInUser = async (idToken: string, req: Request) => {
         lastVerifiedAt: new Date(),
       })
       .returning(userSelectFields);
+
+    await markInviteAccepted(pendingInvite.id);
   } else if (!user.googleId) {
     [user] = await db
       .update(users)

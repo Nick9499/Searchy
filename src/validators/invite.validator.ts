@@ -15,9 +15,9 @@ export const inviteIdParamsSchema = z.object({
   inviteId: z.uuid('Invalid invite ID'),
 });
 
-export const inviteIdParamConfig = z.object({
+export const inviteIdParamConfig = {
   params: inviteIdParamsSchema,
-});
+};
 
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;

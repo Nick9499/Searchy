@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import { generateSync } from 'otplib';
 import { db } from '@/db';
-import { otps, users } from '@/db/schema';
+import { DEFAULT_ORG_ID, orgInvites, otps, users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import app from '@/app';
@@ -44,9 +46,37 @@ let authToken = '';
 let _userId = '';
 
 describe('User Auth & Account Management', () => {
+  const createVerifiedUserAndLogin = async (
+    name: string,
+    email: string,
+    password: string,
+    role: 'member' | 'org_admin' | 'super_admin' = 'member',
+  ): Promise<string> => {
+    const hashedPassword = await bcrypt.hash(password, 10);
+    await db.insert(users).values({
+      name,
+      email,
+      password: hashedPassword,
+      role,
+      isVerified: true,
+      lastVerifiedAt: new Date(),
+    });
+    const loginRes = await request(app)
+      .post('/api/users/login')
+      .send({ email, password });
+    return loginRes.body.token;
+  };
+
   const cleanup = async () => {
-    const testEmails = [TEST_EMAIL, 'google@example.com'];
+    const testEmails = [
+      TEST_EMAIL,
+      'google@example.com',
+      'invited.test@example.com',
+      'orgadmin.invite@example.com',
+      'revoke.test@example.com',
+    ];
     for (const email of testEmails) {
+      await db.delete(orgInvites).where(eq(orgInvites.email, email));
       const [user] = await db
         .select()
         .from(users)
@@ -58,29 +88,31 @@ describe('User Auth & Account Management', () => {
     }
   };
 
-  beforeAll(async () => await cleanup());
+  beforeAll(async () => {
+    await cleanup();
+    const hashedPassword = await bcrypt.hash(TEST_PASSWORD, 10);
+    const [seeded] = await db
+      .insert(users)
+      .values({
+        name: TEST_NAME,
+        email: TEST_EMAIL,
+        password: hashedPassword,
+        isVerified: false,
+      })
+      .returning({ id: users.id });
+    _userId = seeded.id;
+  });
   afterAll(async () => await cleanup());
 
-  // ---- SIGNUP ----
+  // ---- SIGNUP (DISABLED) ----
   describe('POST /api/users/signup', () => {
-    it('should create a new user and send OTP (201)', async () => {
+    it('should reject public signup when invite-only is enabled (403)', async () => {
       const res = await request(app)
         .post('/api/users/signup')
         .send({ name: TEST_NAME, email: TEST_EMAIL, password: TEST_PASSWORD });
 
-      expect(res.status).toBe(201);
-      expect(res.body).toHaveProperty('userId');
-      expect(res.body.message).toContain('verify your email');
-      _userId = res.body.userId;
-    });
-
-    it('should reject duplicate email (409)', async () => {
-      const res = await request(app)
-        .post('/api/users/signup')
-        .send({ name: TEST_NAME, email: TEST_EMAIL, password: TEST_PASSWORD });
-
-      expect(res.status).toBe(409);
-      expect(res.body.message).toBe('Email already in use');
+      expect(res.status).toBe(403);
+      expect(res.body.message).toContain('invite-only');
     });
   });
 
@@ -226,7 +258,29 @@ describe('User Auth & Account Management', () => {
 
   // ---- GOOGLE SIGN IN ----
   describe('POST /api/users/google', () => {
-    it('should create a new Google user and return JWT (200)', async () => {
+    it('should reject uninvited Google user (403)', async () => {
+      const res = await request(app)
+        .post('/api/users/google')
+        .send({ idToken: 'mock-google-token' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.message).toContain('invite-only');
+    });
+
+    it('should allow invited Google user, mark invite accepted, and return JWT (200)', async () => {
+      const tokenHash = crypto
+        .createHash('sha256')
+        .update('google-invite-token')
+        .digest('hex');
+
+      await db.insert(orgInvites).values({
+        orgId: DEFAULT_ORG_ID,
+        email: 'google@example.com',
+        role: 'member',
+        tokenHash,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+
       const res = await request(app)
         .post('/api/users/google')
         .send({ idToken: 'mock-google-token' });
@@ -313,21 +367,11 @@ describe('User Auth & Account Management', () => {
     it('should logout user and clear cookie', async () => {
       // Create a temporary authenticated user to test logout
       const tempEmail = 'logout.test@example.com';
-      await request(app).post('/api/users/signup').send({
-        name: 'Logout User',
-        email: tempEmail,
-        password: 'Password123!',
-      });
-      await request(app).post('/api/users/resend-otp').send({
-        email: tempEmail,
-        purpose: 'VERIFY_EMAIL',
-      });
-      const verifyRes = await request(app).post('/api/users/verify-otp').send({
-        email: tempEmail,
-        code: '123456',
-        purpose: 'VERIFY_EMAIL',
-      });
-      const tempToken = verifyRes.body.token;
+      const tempToken = await createVerifiedUserAndLogin(
+        'Logout User',
+        tempEmail,
+        'Password123!',
+      );
 
       const res = await request(app)
         .post('/api/users/logout')
@@ -359,21 +403,11 @@ describe('User Auth & Account Management', () => {
     it('should invalidate tokens across all devices', async () => {
       // 1. Create and verify a test user
       const multiDeviceEmail = 'multidevice@example.com';
-      await request(app).post('/api/users/signup').send({
-        name: 'Multi Device User',
-        email: multiDeviceEmail,
-        password: 'Password123!',
-      });
-      await request(app).post('/api/users/resend-otp').send({
-        email: multiDeviceEmail,
-        purpose: 'VERIFY_EMAIL',
-      });
-      const verifyRes = await request(app).post('/api/users/verify-otp').send({
-        email: multiDeviceEmail,
-        code: '123456',
-        purpose: 'VERIFY_EMAIL',
-      });
-      const deviceAToken = verifyRes.body.token;
+      const deviceAToken = await createVerifiedUserAndLogin(
+        'Multi Device User',
+        multiDeviceEmail,
+        'Password123!',
+      );
 
       // 2. Simulate Device B logging in
       const loginRes = await request(app).post('/api/users/login').send({
@@ -423,21 +457,11 @@ describe('User Auth & Account Management', () => {
     let recoveryCodes: string[] = [];
 
     beforeAll(async () => {
-      await request(app).post('/api/users/signup').send({
-        name: '2FA User',
-        email: twoFaEmail,
-        password: 'Password123!',
-      });
-      await request(app).post('/api/users/resend-otp').send({
-        email: twoFaEmail,
-        purpose: 'VERIFY_EMAIL',
-      });
-      const verifyRes = await request(app).post('/api/users/verify-otp').send({
-        email: twoFaEmail,
-        code: '123456',
-        purpose: 'VERIFY_EMAIL',
-      });
-      userToken = verifyRes.body.token;
+      userToken = await createVerifiedUserAndLogin(
+        '2FA User',
+        twoFaEmail,
+        'Password123!',
+      );
     });
 
     afterAll(async () => {
@@ -596,21 +620,11 @@ describe('User Auth & Account Management', () => {
     let tokenDevice2: string;
 
     beforeAll(async () => {
-      await request(app).post('/api/users/signup').send({
-        name: 'Session Test User',
-        email: sessionEmail,
-        password: 'Password123!',
-      });
-      await request(app).post('/api/users/resend-otp').send({
-        email: sessionEmail,
-        purpose: 'VERIFY_EMAIL',
-      });
-      const verifyRes = await request(app).post('/api/users/verify-otp').send({
-        email: sessionEmail,
-        code: '123456',
-        purpose: 'VERIFY_EMAIL',
-      });
-      tokenDevice1 = verifyRes.body.token;
+      tokenDevice1 = await createVerifiedUserAndLogin(
+        'Session Test User',
+        sessionEmail,
+        'Password123!',
+      );
 
       // Simulate second device login
       const loginRes = await request(app)
@@ -703,6 +717,99 @@ describe('User Auth & Account Management', () => {
         .get('/api/users/sessions')
         .set('Authorization', `Bearer ${tokenDevice1}`);
       expect(sessionsRes.body.sessions.length).toBe(1);
+    });
+  });
+
+  // ---- INVITE-ONLY ONBOARDING ----
+  describe('Invite-Only Onboarding (/api/invites)', () => {
+    let orgAdminToken = '';
+    let createdInviteId = '';
+
+    beforeAll(async () => {
+      orgAdminToken = await createVerifiedUserAndLogin(
+        'Org Admin',
+        'orgadmin.invite@example.com',
+        'Password123!',
+        'org_admin',
+      );
+    });
+
+    it('POST /api/invites - should allow org_admin to invite a new member (201)', async () => {
+      const res = await request(app)
+        .post('/api/invites')
+        .set('Authorization', `Bearer ${orgAdminToken}`)
+        .send({ email: 'invited.test@example.com', role: 'member' });
+
+      expect(res.status).toBe(201);
+      expect(res.body.invite.email).toBe('invited.test@example.com');
+      expect(res.body.invite.role).toBe('member');
+      createdInviteId = res.body.invite.id;
+    });
+
+    it('GET /api/invites - should list pending invites for the org (200)', async () => {
+      const res = await request(app)
+        .get('/api/invites')
+        .set('Authorization', `Bearer ${orgAdminToken}`);
+
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.invites)).toBe(true);
+      expect(
+        res.body.invites.some(
+          (inv: { id: string }) => inv.id === createdInviteId,
+        ),
+      ).toBe(true);
+    });
+
+    it('POST /api/invites/accept - should reject invalid invite token (400)', async () => {
+      const res = await request(app).post('/api/invites/accept').send({
+        token: 'invalid-token-123',
+        name: 'Invited User',
+        password: 'password123',
+      });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('POST /api/invites/accept - should accept valid invite and log user in (201)', async () => {
+      const rawToken = 'valid-invite-token-test';
+      const tokenHash = crypto
+        .createHash('sha256')
+        .update(rawToken)
+        .digest('hex');
+
+      await db
+        .update(orgInvites)
+        .set({ tokenHash })
+        .where(eq(orgInvites.id, createdInviteId));
+
+      const res = await request(app).post('/api/invites/accept').send({
+        token: rawToken,
+        name: 'Invited User',
+        password: 'password123',
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toHaveProperty('token');
+      expect(res.body.user.email).toBe('invited.test@example.com');
+      expect(res.body.user.role).toBe('member');
+      expect(res.headers['set-cookie']).toBeDefined();
+    });
+
+    it('DELETE /api/invites/:inviteId - should revoke a pending invite (200)', async () => {
+      const createRes = await request(app)
+        .post('/api/invites')
+        .set('Authorization', `Bearer ${orgAdminToken}`)
+        .send({ email: 'revoke.test@example.com', role: 'member' });
+
+      expect(createRes.status).toBe(201);
+      const revokeId = createRes.body.invite.id;
+
+      const delRes = await request(app)
+        .delete(`/api/invites/${revokeId}`)
+        .set('Authorization', `Bearer ${orgAdminToken}`);
+
+      expect(delRes.status).toBe(200);
+      expect(delRes.body.message).toBe('Invite revoked successfully');
     });
   });
 });
