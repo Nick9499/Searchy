@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import bcrypt from 'bcryptjs';
 import { db } from '@/db';
 import { otps, userIntegrations, users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
@@ -115,33 +116,26 @@ describe('Cloud Integrations API Suite', () => {
   beforeAll(async () => {
     await cleanup();
 
-    // 1. Sign up user
-    await request(app).post('/api/users/signup').send({
-      name: 'Integration Tester',
+    const hashedPassword = await bcrypt.hash(TEST_PASSWORD, 10);
+    const [insertedUser] = await db
+      .insert(users)
+      .values({
+        name: 'Integration Tester',
+        email: TEST_EMAIL,
+        password: hashedPassword,
+        isVerified: true,
+        lastVerifiedAt: new Date(),
+      })
+      .returning({ id: users.id });
+
+    userId = insertedUser.id;
+
+    const loginRes = await request(app).post('/api/users/login').send({
       email: TEST_EMAIL,
       password: TEST_PASSWORD,
     });
 
-    // 2. Resend OTP to ensure test OTP is registered
-    await request(app).post('/api/users/resend-otp').send({
-      email: TEST_EMAIL,
-      purpose: 'VERIFY_EMAIL',
-    });
-
-    // 3. Verify OTP and capture JWT token
-    const verifyRes = await request(app).post('/api/users/verify-otp').send({
-      email: TEST_EMAIL,
-      code: '123456',
-      purpose: 'VERIFY_EMAIL',
-    });
-
-    authToken = verifyRes.body.token;
-
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, TEST_EMAIL));
-    userId = user.id;
+    authToken = loginRes.body.token;
   });
 
   afterAll(async () => {

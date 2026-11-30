@@ -15,6 +15,7 @@ import type {
   UpdateOrgSettingsInput,
 } from '@/validators/organization.validator';
 import { count, eq } from 'drizzle-orm';
+import { createAndSendInvite } from './invite.service';
 
 export const isProviderEnabledForOrg = async (
   orgId: string,
@@ -113,7 +114,10 @@ export const getOrganizationById = async (orgId: string) => {
   };
 };
 
-export const createOrganization = async (data: CreateOrgInput) => {
+export const createOrganization = async (
+  data: CreateOrgInput,
+  invitedBy?: string,
+) => {
   const [existing] = await db
     .select({ id: organizations.id })
     .from(organizations)
@@ -139,9 +143,19 @@ export const createOrganization = async (data: CreateOrgInput) => {
     })
     .returning();
 
+  const adminInvite = data.adminEmail
+    ? await createAndSendInvite({
+        orgId: org.id,
+        email: data.adminEmail,
+        role: 'org_admin',
+        invitedBy,
+      })
+    : null;
+
   return {
     ...org,
     settings,
+    ...(adminInvite ? { adminInvite } : {}),
   };
 };
 

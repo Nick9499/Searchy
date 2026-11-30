@@ -37,3 +37,6 @@ export const HANDSHAKE_NONCE_TTL_SECONDS = 120;
 
 export const TURNSTILE_VERIFY_URL =
   'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+
+export const INVITE_TOKEN_BYTES = 32;
+export const INVITE_EXPIRY_HOURS = 48;

@@ -13,6 +13,7 @@ export const createOrgSchema = z.object({
       /^[a-z0-9]+$/,
       'Slug must be lowercase alphanumeric and can contain hyphens',
     ),
+  adminEmail: z.email('Invalid admin email address').optional(),
 });
 
 export const orgIdParamsSchema = z.object({

@@ -15,7 +15,6 @@ import {
   resetPassword,
   revokeSession,
   setup2FA,
-  signup,
   updateUser,
   verify2FALogin,
   verifyUserOtp,
@@ -31,7 +30,6 @@ import {
   resendOtpSchema,
   resetPasswordSchema,
   revokeSessionSchema,
-  signupSchema,
   updateUserSchema,
   verify2FASchema,
   verifyOtpSchema,
@@ -43,13 +41,12 @@ const router = Router();
 
 router.get('/handshake', getHandshake);
 
-router.post(
-  '/signup',
-  authLimiter,
-  verifyBotProtection,
-  validate(signupSchema),
-  signup,
-);
+router.post('/signup', (_req, res) => {
+  res.status(403).json({
+    status: 'error',
+    message: 'Public registration is disabled. Searchy is invite-only.',
+  });
+});
 router.post(
   '/login',
   authLimiter,
