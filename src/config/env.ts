@@ -46,6 +46,7 @@ const envSchema = z.object({
   // AI Chat (Google Gemini + Tavily Web Search)
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
   TAVILY_API_KEY: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
 });
 
 export const env = envSchema.parse(process.env);

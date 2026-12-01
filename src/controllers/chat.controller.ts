@@ -1,19 +1,27 @@
 import { logger } from '@/config/logger';
 import { UnauthorizedError } from '@/errors/app.error';
-import { streamChatResponse } from '@/services/chat.service';
+import {
+  getAvailableModels,
+  streamChatResponse,
+} from '@/services/chat.service';
 import type { AuthRequest, ChatStreamEvent } from '@/types';
-import type { ChatRequestInput } from '@/validators/chat.validator';
+import type {
+  ChatRequestInput,
+  ConversationIdParamInput,
+  RenameConversationInput,
+} from '@/validators/chat.validator';
 import type { Response } from 'express';
+import * as chatHistoryService from '@/services/chatHistory.service';
 
 export const chatWithAi = async (
   req: AuthRequest<Record<string, never>, unknown, ChatRequestInput>,
   res: Response,
 ) => {
-  if (!req.userId) {
+  if (!req.userId || !req.orgId) {
     throw new UnauthorizedError();
   }
 
-  const { messages, enableWebSearch } = req.body;
+  const { messages, enableWebSearch, conversationId, model } = req.body;
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -35,13 +43,16 @@ export const chatWithAi = async (
   };
 
   try {
-    await streamChatResponse(
-      req.userId,
+    await streamChatResponse({
+      userId: req.userId,
+      orgId: req.orgId,
       messages,
       enableWebSearch,
+      conversationId,
       sendEvent,
-      abortController.signal,
-    );
+      abortSignal: abortController.signal,
+      model,
+    });
   } catch (err) {
     if (!abortController.signal.aborted) {
       logger.error({ err }, 'AI chat stream failed');
@@ -55,4 +66,70 @@ export const chatWithAi = async (
       res.end();
     }
   }
+};
+
+export const listConversations = async (req: AuthRequest, res: Response) => {
+  if (!req.userId) {
+    throw new UnauthorizedError();
+  }
+
+  const conversations = await chatHistoryService.listUserConversations(
+    req.userId,
+  );
+
+  res.json({ conversations });
+};
+
+export const getConversation = async (
+  req: AuthRequest<ConversationIdParamInput>,
+  res: Response,
+) => {
+  if (!req.userId) {
+    throw new UnauthorizedError();
+  }
+
+  const data = await chatHistoryService.getConversationWithMessages(
+    req.userId,
+    req.params.id,
+  );
+
+  res.json(data);
+};
+
+export const renameConversation = async (
+  req: AuthRequest<ConversationIdParamInput, unknown, RenameConversationInput>,
+  res: Response,
+) => {
+  if (!req.userId) {
+    throw new UnauthorizedError();
+  }
+
+  const conversation = await chatHistoryService.renameConversation(
+    req.userId,
+    req.params.id,
+    req.body.title,
+  );
+
+  res.json({ conversation });
+};
+
+export const deleteConversation = async (
+  req: AuthRequest<ConversationIdParamInput>,
+  res: Response,
+) => {
+  if (!req.userId) {
+    throw new UnauthorizedError();
+  }
+
+  const result = await chatHistoryService.deleteConversation(
+    req.userId,
+    req.params.id,
+  );
+
+  res.json(result);
+};
+
+export const listAvailableModels = (_req: AuthRequest, res: Response) => {
+  const models = getAvailableModels();
+  res.json({ models });
 };
