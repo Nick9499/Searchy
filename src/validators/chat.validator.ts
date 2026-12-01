@@ -19,18 +19,18 @@ export const conversationIdParamsSchema = z.object({
   id: z.uuid('Invalid conversation ID'),
 });
 
-export const conversationIdParamConfig = z.object({
+export const conversationIdParamConfig = {
   params: conversationIdParamsSchema,
-});
+};
 
 export const renameConversationBodySchema = z.object({
   title: z.string().min(1, 'Title cannot be empty').max(120),
 });
 
-export const renameConversationConfig = z.object({
+export const renameConversationConfig = {
   params: conversationIdParamsSchema,
   body: renameConversationBodySchema,
-});
+};
 
 export type ChatRequestInput = z.infer<typeof chatRequestSchema>;
 export type ConversationIdParamInput = z.infer<

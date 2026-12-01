@@ -179,7 +179,7 @@ export const chatMessages = pgTable('chat_messages', {
   content: text('content').notNull(),
   reasoning: text('reasoning'),
   sources: jsonb('sources'),
-  toolCalls: jsonb('sources'),
+  toolCalls: jsonb('tool_calls'),
   model: text('model'),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()

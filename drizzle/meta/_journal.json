@@ -78,6 +78,13 @@
       "when": 1796056235944,
       "tag": "0010_silent_wild_pack",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796129828633,
+      "tag": "0011_great_living_tribunal",
+      "breakpoints": true
     }
   ]
 }
