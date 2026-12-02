@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   deleteFile,
+  getFileContent,
   getFileDownloadUrl,
   getRootFiles,
   searchFiles,
@@ -36,6 +37,8 @@ router.get('/', getRootFiles);
 
 // 4. Get presigned download URL
 router.get('/:id/download', validate(fileIdConfig), getFileDownloadUrl);
+
+router.get('/:id/content', validate(fileIdConfig), getFileContent);
 
 // 5. Delete a file
 router.delete('/:id', validate(fileIdConfig), deleteFile);

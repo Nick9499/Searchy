@@ -61,3 +61,12 @@ export interface ChatModelOption {
   provider: ChatProvider | 'auto';
   description: string;
 }
+
+export type GenerateFileFormat = 'md' | 'txt' | 'csv' | 'json' | 'html';
+
+export interface CreateGeneratedFileInput {
+  name: string;
+  content: string;
+  format: GenerateFileFormat;
+  folderId?: string | null;
+}
