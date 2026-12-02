@@ -8,6 +8,7 @@ import type {
 } from '@/validators/storage.validator';
 import * as fileService from '@/services/file.service';
 import type { Response } from 'express';
+import { Readable } from 'node:stream';
 
 export const uploadFile = async (
   req: AuthRequest<Record<string, never>, unknown, UploadFileInput>,
@@ -90,4 +91,44 @@ export const searchFiles = async (
 
   const result = await fileService.searchUserFiles(req.userId, query);
   res.json(result);
+};
+
+export const getFileContent = async (
+  req: AuthRequest<FileIdParamInput>,
+  res: Response,
+) => {
+  if (!req.userId) {
+    throw new UnauthorizedError();
+  }
+
+  const { file, body, contentLength } = await fileService.getFileContentStream(
+    req.userId,
+    req.params.id,
+  );
+
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename=${encodeURIComponent(file.name)}`,
+  );
+
+  if (contentLength !== undefined) {
+    res.setHeader('Content-length', String(contentLength));
+  }
+
+  if (body instanceof Readable) {
+    body.on('error', (err) => {
+      if (!res.headersSent) {
+        res.status(500).json({ message: 'Failed to stream file content' });
+        return;
+      }
+      res.destroy(err);
+    });
+
+    body.pipe(res);
+    return;
+  }
+
+  const bytes = await body.transformToByteArray();
+  res.send(Buffer.from(bytes));
 };

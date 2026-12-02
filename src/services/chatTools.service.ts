@@ -91,3 +91,65 @@ export const buildWebSearchTools = () => ({
     },
   }),
 });
+
+export const buildUserWriteTools = (userId: string) => ({
+  create_file: tool({
+    description:
+      "Create and save a new file (.md, .txt, .csv, .json, or .html) in the user's Searchy drive",
+    inputSchema: z.object({
+      name: z
+        .string()
+        .min(1)
+        .max(120)
+        .describe('Filename (with or without extension)'),
+      format: z
+        .enum(['md', 'txt', 'csv', 'json', 'html'])
+        .describe('The file format/extension to generate'),
+      content: z.string().min(1).describe('The full text content of the file'),
+      folderId: z
+        .uuid()
+        .nullish()
+        .describe(
+          'Optional target folder UUID; omit or pass null to save in root',
+        ),
+    }),
+    execute: async ({ name, format, content, folderId }) => {
+      try {
+        return await fileService.createGeneratedFile(userId, {
+          name,
+          content,
+          format,
+          folderId,
+        });
+      } catch (err) {
+        return {
+          error: err instanceof Error ? err.message : 'Failed to create file',
+        };
+      }
+    },
+  }),
+  create_folder: tool({
+    description: "Create a new folder in the user's Searchy drive",
+    inputSchema: z.object({
+      name: z.string().min(1).max(120).describe('The name of the new folder'),
+      parentId: z
+        .uuid()
+        .nullish()
+        .describe(
+          'Optional parent folder UUID; omit or pass null to create in root',
+        ),
+    }),
+    execute: async ({ name, parentId }) => {
+      try {
+        return await folderService.createFolder(userId, {
+          name,
+          parentId: parentId ?? undefined,
+        });
+      } catch (err) {
+        return {
+          error: err instanceof Error ? err.message : 'Failed to create folder',
+        };
+      }
+    },
+  }),
+});

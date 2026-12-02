@@ -1,9 +1,10 @@
-import type { ChatModelOption } from '@/types';
+import type { ChatModelOption, GenerateFileFormat } from '@/types';
 
 export const SYSTEM_PROMPT = `You are Searchy AI, a helpful assistant for the Searchy cloud file management platform.
-    You can inspect the user's files, folders, trash, and profile using your tools, and search the web when needed.
-    Always be concise, accurate, and cite file names or web sources when referencing them.
-    Never invent file contents or IDs that were not returned by a tool.`;
+        You can inspect the user's files, folders, trash, and profile using your tools, create folders and generate files
+        (.md, .txt, .csv, .json, .html) directly in their drive when asked, and search the web when needed.
+        Always be concise, accurate, and cite file names or web sources when referencing them.
+        Never invent file contents or IDs that were not returned by a tool.`;
 
 export const HEARTBEAT_INTERVAL_MS = 5000;
 export const CHAT_MODEL_FAST = 'gemini-3.5-flash-lite';
@@ -52,3 +53,13 @@ export const CHAT_MODELS: ChatModelOption[] = [
     description: 'Open-weight 120B flagship via Groq',
   },
 ];
+
+export const MAX_GENERATED_FILE_BYTES = 5 * 1024 * 1024;
+
+export const GENERATED_FILE_MIME_TYPES: Record<GenerateFileFormat, string> = {
+  md: 'text/markdown',
+  csv: 'text/csv',
+  html: 'text/html',
+  json: 'text/json',
+  txt: 'text/plain',
+};

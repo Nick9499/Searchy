@@ -99,3 +99,9 @@ export const uploadStreamToS3 = async ({
 
   await parallelUpload.done();
 };
+
+export const getObjectFromS3 = async (key: string) => {
+  return s3Client.send(
+    new GetObjectCommand({ Bucket: env.S3_BUCKET_NAME, Key: key }),
+  );
+};

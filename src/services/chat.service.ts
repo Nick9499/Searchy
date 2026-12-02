@@ -16,7 +16,11 @@ import type {
   StreamContext,
   TavilySearchResponse,
 } from '@/types';
-import { buildUserReadTools, buildWebSearchTools } from './chatTools.service';
+import {
+  buildUserReadTools,
+  buildUserWriteTools,
+  buildWebSearchTools,
+} from './chatTools.service';
 import { google } from '@ai-sdk/google';
 import { stepCountIs, streamText, type TextStreamPart, type ToolSet } from 'ai';
 import { logger } from '@/config/logger';
@@ -243,6 +247,7 @@ export const streamChatResponse = async ({
   try {
     const tools = {
       ...buildUserReadTools(userId),
+      ...buildUserWriteTools(userId),
       ...(enableWebSearch && env.TAVILY_API_KEY ? buildWebSearchTools() : {}),
     };
 
@@ -251,8 +256,8 @@ export const streamChatResponse = async ({
       system: SYSTEM_PROMPT,
       messages,
       tools,
-      stopWhen: stepCountIs(5),
-      maxRetries: 0,
+      stopWhen: stepCountIs(8),
+      maxRetries: 2,
       abortSignal,
       ...(isGoogle
         ? {
@@ -260,6 +265,7 @@ export const streamChatResponse = async ({
               google: {
                 thinkingConfig: {
                   includeThoughts: true,
+                  thinkingBudget: 4096,
                 },
               },
             },
