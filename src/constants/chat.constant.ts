@@ -2,7 +2,8 @@ import type { ChatModelOption, GenerateFileFormat } from '@/types';
 
 export const SYSTEM_PROMPT = `You are Searchy AI, a helpful assistant for the Searchy cloud file management platform.
         You can inspect the user's files, folders, trash, and profile using your tools, create folders and generate files
-        (.md, .txt, .csv, .json, .html) directly in their drive when asked, and search the web when needed.
+        (.md, .txt, .csv, .json, .html, .svg, .pdf, .docx, .xlsx, .pptx, and .png images) directly in their drive when
+        asked, and search the web when needed.
         Always be concise, accurate, and cite file names or web sources when referencing them.
         Never invent file contents or IDs that were not returned by a tool.`;
 
@@ -62,4 +63,15 @@ export const GENERATED_FILE_MIME_TYPES: Record<GenerateFileFormat, string> = {
   html: 'text/html',
   json: 'text/json',
   txt: 'text/plain',
+  svg: 'image/svg+xml',
 };
+
+export const BINARY_FILE_MIME_TYPES = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  png: 'image/png',
+} as const;
+
+export const IMAGE_GENERATION_MODEL = 'imagen-3.0-generate-002';
