@@ -4,6 +4,7 @@ import * as fileService from './file.service';
 import * as folderService from './folder.service';
 import * as trashService from './trash.service';
 import * as userService from './user.service';
+import * as fileGenerationService from './fileGenerator.service';
 import { env } from '@/config/env';
 import { TAVILY_SEARCH_URL } from '@/constants/chat.constant';
 import type { TavilySearchResponse } from '@/types';
@@ -92,10 +93,47 @@ export const buildWebSearchTools = () => ({
   }),
 });
 
+const documentSectionSchema = z.object({
+  heading: z.string().nullish(),
+  body: z.string().nullish(),
+  bullets: z.array(z.string()).nullish(),
+});
+
+const runBinaryFileTool = async (
+  userId: string,
+  {
+    buildBuffer,
+    format,
+    name,
+    folderId,
+  }: {
+    name: string;
+    format: 'pdf' | 'docx' | 'xlsx' | 'pptx' | 'png';
+    folderId?: string | null;
+    buildBuffer: () => Promise<Buffer>;
+  },
+) => {
+  try {
+    const buffer = await buildBuffer();
+
+    return await fileService.createBinaryGeneratedFile(userId, {
+      buffer,
+      format,
+      name,
+      folderId,
+    });
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error ? err.message : `Failed to create ${format} file`,
+    };
+  }
+};
+
 export const buildUserWriteTools = (userId: string) => ({
   create_file: tool({
     description:
-      "Create and save a new file (.md, .txt, .csv, .json, or .html) in the user's Searchy drive",
+      "Create and save a new file (.md, .txt, .csv, .json, .html, or .svg) in the user's Searchy drive",
     inputSchema: z.object({
       name: z
         .string()
@@ -103,7 +141,7 @@ export const buildUserWriteTools = (userId: string) => ({
         .max(120)
         .describe('Filename (with or without extension)'),
       format: z
-        .enum(['md', 'txt', 'csv', 'json', 'html'])
+        .enum(['md', 'txt', 'csv', 'json', 'html', 'svg'])
         .describe('The file format/extension to generate'),
       content: z.string().min(1).describe('The full text content of the file'),
       folderId: z
@@ -151,5 +189,159 @@ export const buildUserWriteTools = (userId: string) => ({
         };
       }
     },
+  }),
+  create_pdf: tool({
+    description:
+      "Create and save a formatted PDF document (.pdf) in the user's Searchy drive",
+    inputSchema: z.object({
+      name: z
+        .string()
+        .min(1)
+        .max(120)
+        .describe('Filename (with or without .pdf)'),
+      title: z.string().min(1).describe('Document title'),
+      sections: z.array(documentSectionSchema).min(1),
+      folderId: z.uuid().nullish(),
+    }),
+    execute: ({ name, sections, title, folderId }) => {
+      runBinaryFileTool(userId, {
+        name,
+        format: 'pdf',
+        folderId,
+        buildBuffer: () =>
+          fileGenerationService.buildPdfBuffer({
+            title,
+            sections: sections.map((s) => ({
+              heading: s.heading ?? undefined,
+              body: s.body ?? undefined,
+              bullets: s.bullets ?? undefined,
+            })),
+          }),
+      });
+    },
+  }),
+  create_docx: tool({
+    description:
+      "Create and save a Word document (.docx) in the user's Searchy drive",
+    inputSchema: z.object({
+      name: z
+        .string()
+        .min(1)
+        .max(120)
+        .describe('Filename (with or without .docx)'),
+      title: z.string().min(1).describe('Document title'),
+      sections: z.array(documentSectionSchema).min(1),
+      folderId: z.uuid().nullish(),
+    }),
+    execute: ({ name, title, sections, folderId }) =>
+      runBinaryFileTool(userId, {
+        name,
+        format: 'docx',
+        folderId,
+        buildBuffer: () =>
+          fileGenerationService.buildDocxBuffer({
+            title,
+            sections: sections.map((s) => ({
+              heading: s.heading ?? undefined,
+              body: s.body ?? undefined,
+              bullets: s.bullets ?? undefined,
+            })),
+          }),
+      }),
+  }),
+  create_xlsx: tool({
+    description:
+      "Create and save an Excel spreadsheet (.xlsx) in the user's Searchy drive",
+    inputSchema: z.object({
+      name: z
+        .string()
+        .min(1)
+        .max(120)
+        .describe('Filename (with or without .xlsx)'),
+      sheets: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(31),
+            columns: z.array(z.string()).min(1),
+            rows: z.array(
+              z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])),
+            ),
+          }),
+        )
+        .min(1),
+      folderId: z.uuid().nullish(),
+    }),
+    execute: ({ name, sheets, folderId }) =>
+      runBinaryFileTool(userId, {
+        name,
+        format: 'xlsx',
+        folderId,
+        buildBuffer: () => fileGenerationService.buildXlsxBuffer({ sheets }),
+      }),
+  }),
+  create_pptx: tool({
+    description:
+      "Create and save a PowerPoint presentation (.pptx) in the user's Searchy drive",
+    inputSchema: z.object({
+      name: z
+        .string()
+        .min(1)
+        .max(120)
+        .describe('Filename (with or without .pptx)'),
+      title: z.string().nullish().describe('Optional cover slide title'),
+      slides: z
+        .array(
+          z.object({
+            title: z.string().min(1),
+            bullets: z.array(z.string()).nullish(),
+            notes: z.string().nullish(),
+          }),
+        )
+        .min(1),
+      folderId: z.uuid().nullish(),
+    }),
+    execute: ({ name, title, slides, folderId }) =>
+      runBinaryFileTool(userId, {
+        name,
+        format: 'pptx',
+        folderId,
+        buildBuffer: () =>
+          fileGenerationService.buildPptxBuffer({
+            title: title ?? undefined,
+            slides: slides.map((s) => ({
+              title: s.title,
+              bullets: s.bullets ?? undefined,
+              notes: s.notes ?? undefined,
+            })),
+          }),
+      }),
+  }),
+  generate_image: tool({
+    description:
+      "Generate a PNG image from a text prompt and save it to the user's Searchy drive",
+    inputSchema: z.object({
+      name: z
+        .string()
+        .min(1)
+        .max(120)
+        .describe('Filename (with or without .png)'),
+      prompt: z
+        .string()
+        .min(1)
+        .describe('Detailed visual prompt for image generation'),
+      aspectRatio: z.enum(['1:1', '16:9', '9:16', '4:3', '3:4']).nullish(),
+      folderId: z.uuid().nullish(),
+    }),
+    execute: ({ name, prompt, aspectRatio, folderId }) =>
+      runBinaryFileTool(userId, {
+        name,
+        format: 'png',
+        folderId,
+        buildBuffer: () =>
+          fileGenerationService.buildGeneratedImageBuffer({
+            prompt,
+            aspectRatio: aspectRatio ?? undefined,
+          }),
+      }),
   }),
 });

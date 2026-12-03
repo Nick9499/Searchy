@@ -10,6 +10,7 @@ import {
 import crypto from 'node:crypto';
 import type { CreateGeneratedFileInput } from '@/types';
 import {
+  BINARY_FILE_MIME_TYPES,
   GENERATED_FILE_MIME_TYPES,
   MAX_GENERATED_FILE_BYTES,
 } from '@/constants/chat.constant';
@@ -86,35 +87,82 @@ export const uploadUserFile = async (
   });
 };
 
-export const createGeneratedFile = async (
+const saveGeneratedBuffer = async (
   userId: string,
-  input: CreateGeneratedFileInput,
+  {
+    buffer,
+    extension,
+    folderId,
+    mimeType,
+    name,
+  }: {
+    name: string;
+    extension: string;
+    buffer: Buffer;
+    mimeType: string;
+    folderId?: string | null;
+  },
 ) => {
-  const trimmedName = input.name.trim();
+  const trimmedName = name.trim();
+
   if (!trimmedName) {
-    throw new BadRequestError('File name cannot be empty');
+    throw new BadRequestError('File name can not be empty');
   }
 
-  const extension = `.${input.format}`;
   const fileName = trimmedName.toLowerCase().endsWith(extension)
     ? trimmedName
     : `${trimmedName}${extension}`;
 
-  const buffer = Buffer.from(input.content, 'utf-8');
   if (buffer.byteLength > MAX_GENERATED_FILE_BYTES) {
-    throw new BadRequestError('Generated file exceeds 5 MB limit ');
+    throw new BadRequestError('Generated file exceeds 5 MB limit');
   }
 
   const newFile = await saveBufferAsUserFile(userId, {
     name: fileName,
     buffer,
-    mimeType: GENERATED_FILE_MIME_TYPES[input.format],
-    folderId: input.folderId,
+    mimeType,
+    folderId,
   });
 
   const downloadUrl = await getPresignedDownloadUrl(newFile.storageKey);
 
   return { file: newFile, downloadUrl };
+};
+
+export const createGeneratedFile = async (
+  userId: string,
+  input: CreateGeneratedFileInput,
+) => {
+  return saveGeneratedBuffer(userId, {
+    name: input.name,
+    buffer: Buffer.from(input.content, 'utf-8'),
+    extension: `.${input.format}`,
+    mimeType: GENERATED_FILE_MIME_TYPES[input.format],
+    folderId: input.folderId,
+  });
+};
+
+export const createBinaryGeneratedFile = async (
+  userId: string,
+  {
+    name,
+    buffer,
+    format,
+    folderId,
+  }: {
+    name: string;
+    format: keyof typeof BINARY_FILE_MIME_TYPES;
+    buffer: Buffer;
+    folderId?: string | null;
+  },
+) => {
+  return saveGeneratedBuffer(userId, {
+    name,
+    extension: `.${format}`,
+    buffer,
+    mimeType: BINARY_FILE_MIME_TYPES[format],
+    folderId,
+  });
 };
 
 export const getUserRootFiles = async (userId: string) => {

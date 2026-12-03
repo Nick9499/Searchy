@@ -62,11 +62,58 @@ export interface ChatModelOption {
   description: string;
 }
 
-export type GenerateFileFormat = 'md' | 'txt' | 'csv' | 'json' | 'html';
+export type GenerateFileFormat = 'md' | 'txt' | 'csv' | 'json' | 'html' | 'svg';
 
 export interface CreateGeneratedFileInput {
   name: string;
   content: string;
   format: GenerateFileFormat;
+  folderId?: string | null;
+}
+
+export interface DocumentSection {
+  heading?: string;
+  body?: string;
+  bullets?: string[];
+}
+
+export interface CreateDocumentFileInput {
+  name: string;
+  title: string;
+  sections: DocumentSection[];
+  folderId?: string | null;
+}
+
+export interface SpreadsheetSheet {
+  name: string;
+  columns: string[];
+  rows: Array<Array<string | number | boolean | null>>;
+}
+
+export interface CreateSpreadsheetFileInput {
+  name: string;
+  sheets: SpreadsheetSheet[];
+  folderId?: string | null;
+}
+
+export interface PresentationSlide {
+  title: string;
+  bullets?: string[];
+  notes?: string;
+}
+
+export interface CreatePresentationFileInput {
+  name: string;
+  title?: string;
+  slides: PresentationSlide[];
+  folderId?: string | null;
+}
+
+export type GeneratedImageAspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
+
+export interface GenerateImageFileInput {
+  name: string;
+  prompt: string;
+  aspectRatio?: GeneratedImageAspectRatio;
   folderId?: string | null;
 }
