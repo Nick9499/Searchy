@@ -74,4 +74,4 @@ export const BINARY_FILE_MIME_TYPES = {
   png: 'image/png',
 } as const;
 
-export const IMAGE_GENERATION_MODEL = 'imagen-3.0-generate-002';
+export const IMAGE_GENERATION_MODEL = '@cf/black-forest-labs/flux-1-schnell';

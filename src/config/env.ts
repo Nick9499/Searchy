@@ -47,6 +47,8 @@ const envSchema = z.object({
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
   TAVILY_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
+  CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+  CLOUDFLARE_API_TOKEN: z.string().optional(),
 });
 
 export const env = envSchema.parse(process.env);

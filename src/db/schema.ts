@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgEnum,
@@ -185,3 +186,38 @@ export const chatMessages = pgTable('chat_messages', {
     .notNull()
     .defaultNow(),
 });
+
+export const aiUsageStatusEnum = pgEnum('ai_usage_status', [
+  'success',
+  'error',
+]);
+
+export const aiUsageLogs = pgTable(
+  'ai_usage_logs',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id').references(
+      () => chatConversations.id,
+      { onDelete: 'cascade' },
+    ),
+    feature: text('feature').notNull(),
+    model: text('model').notNull(),
+    provider: text('provider').notNull(),
+    status: aiUsageStatusEnum('status').notNull().default('success'),
+    latencyMs: integer('latency_ms'),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('ai_usage_logs_user_created_idx').on(table.userId, table.createdAt),
+    index('ai_usage_logs_org_created_idx').on(table.orgId, table.createdAt),
+  ],
+);
