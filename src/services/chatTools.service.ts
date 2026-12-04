@@ -93,10 +93,36 @@ export const buildWebSearchTools = () => ({
   }),
 });
 
+const documentThemeSchema = z
+  .enum(['indigo', 'emerald', 'ocean', 'sunset', 'slate'])
+  .nullish();
+
+const documentStatSchema = z.object({
+  label: z.string().min(1),
+  value: z.string().min(1),
+});
+
+const documentTableSchema = z.object({
+  headers: z.array(z.string()).min(1),
+  rows: z.array(z.array(z.string())),
+});
+
 const documentSectionSchema = z.object({
   heading: z.string().nullish(),
   body: z.string().nullish(),
   bullets: z.array(z.string()).nullish(),
+  callout: z.string().nullish(),
+  stats: z.array(documentStatSchema).nullish(),
+  table: documentTableSchema.nullish(),
+});
+
+const mapSection = (s: z.infer<typeof documentSectionSchema>) => ({
+  heading: s.heading ?? undefined,
+  body: s.body ?? undefined,
+  bullets: s.bullets ?? undefined,
+  callout: s.callout ?? undefined,
+  stats: s.stats ?? undefined,
+  table: s.table ?? undefined,
 });
 
 const runBinaryFileTool = async (
@@ -192,7 +218,7 @@ export const buildUserWriteTools = (userId: string) => ({
   }),
   create_pdf: tool({
     description:
-      "Create and save a formatted PDF document (.pdf) in the user's Searchy drive",
+      "Create and save a styled, colorful PDF document (.pdf) in the user's Searchy drive",
     inputSchema: z.object({
       name: z
         .string()
@@ -200,10 +226,12 @@ export const buildUserWriteTools = (userId: string) => ({
         .max(120)
         .describe('Filename (with or without .pdf)'),
       title: z.string().min(1).describe('Document title'),
+      subtitle: z.string().nullish().describe('Optional banner subtitle'),
+      theme: documentThemeSchema.describe('Color palette theme'),
       sections: z.array(documentSectionSchema).min(1),
       folderId: z.uuid().nullish(),
     }),
-    execute: ({ name, sections, title, folderId }) => {
+    execute: ({ name, title, subtitle, theme, sections, folderId }) =>
       runBinaryFileTool(userId, {
         name,
         format: 'pdf',
@@ -211,18 +239,15 @@ export const buildUserWriteTools = (userId: string) => ({
         buildBuffer: () =>
           fileGenerationService.buildPdfBuffer({
             title,
-            sections: sections.map((s) => ({
-              heading: s.heading ?? undefined,
-              body: s.body ?? undefined,
-              bullets: s.bullets ?? undefined,
-            })),
+            subtitle: subtitle ?? undefined,
+            theme: theme ?? undefined,
+            sections: sections.map(mapSection),
           }),
-      });
-    },
+      }),
   }),
   create_docx: tool({
     description:
-      "Create and save a Word document (.docx) in the user's Searchy drive",
+      "Create and save a styled, colorful Word document (.docx) in the user's Searchy drive",
     inputSchema: z.object({
       name: z
         .string()
@@ -230,10 +255,12 @@ export const buildUserWriteTools = (userId: string) => ({
         .max(120)
         .describe('Filename (with or without .docx)'),
       title: z.string().min(1).describe('Document title'),
+      subtitle: z.string().nullish().describe('Optional banner subtitle'),
+      theme: documentThemeSchema.describe('Color palette theme'),
       sections: z.array(documentSectionSchema).min(1),
       folderId: z.uuid().nullish(),
     }),
-    execute: ({ name, title, sections, folderId }) =>
+    execute: ({ name, title, subtitle, theme, sections, folderId }) =>
       runBinaryFileTool(userId, {
         name,
         format: 'docx',
@@ -241,23 +268,22 @@ export const buildUserWriteTools = (userId: string) => ({
         buildBuffer: () =>
           fileGenerationService.buildDocxBuffer({
             title,
-            sections: sections.map((s) => ({
-              heading: s.heading ?? undefined,
-              body: s.body ?? undefined,
-              bullets: s.bullets ?? undefined,
-            })),
+            subtitle: subtitle ?? undefined,
+            theme: theme ?? undefined,
+            sections: sections.map(mapSection),
           }),
       }),
   }),
   create_xlsx: tool({
     description:
-      "Create and save an Excel spreadsheet (.xlsx) in the user's Searchy drive",
+      "Create and save a styled Excel spreadsheet (.xlsx) in the user's Searchy drive",
     inputSchema: z.object({
       name: z
         .string()
         .min(1)
         .max(120)
         .describe('Filename (with or without .xlsx)'),
+      theme: documentThemeSchema.describe('Header & row accent color theme'),
       sheets: z
         .array(
           z.object({
@@ -271,17 +297,21 @@ export const buildUserWriteTools = (userId: string) => ({
         .min(1),
       folderId: z.uuid().nullish(),
     }),
-    execute: ({ name, sheets, folderId }) =>
+    execute: ({ name, theme, sheets, folderId }) =>
       runBinaryFileTool(userId, {
         name,
         format: 'xlsx',
         folderId,
-        buildBuffer: () => fileGenerationService.buildXlsxBuffer({ sheets }),
+        buildBuffer: () =>
+          fileGenerationService.buildXlsxBuffer({
+            theme: theme ?? undefined,
+            sheets,
+          }),
       }),
   }),
   create_pptx: tool({
     description:
-      "Create and save a PowerPoint presentation (.pptx) in the user's Searchy drive",
+      "Create and save a styled, colorful PowerPoint presentation (.pptx) in the user's Searchy drive",
     inputSchema: z.object({
       name: z
         .string()
@@ -289,18 +319,24 @@ export const buildUserWriteTools = (userId: string) => ({
         .max(120)
         .describe('Filename (with or without .pptx)'),
       title: z.string().nullish().describe('Optional cover slide title'),
+      subtitle: z.string().nullish().describe('Optional cover slide subtitle'),
+      theme: documentThemeSchema.describe('Color palette theme'),
       slides: z
         .array(
           z.object({
             title: z.string().min(1),
+            subtitle: z.string().nullish(),
             bullets: z.array(z.string()).nullish(),
+            callout: z.string().nullish(),
+            stats: z.array(documentStatSchema).nullish(),
+            table: documentTableSchema.nullish(),
             notes: z.string().nullish(),
           }),
         )
         .min(1),
       folderId: z.uuid().nullish(),
     }),
-    execute: ({ name, title, slides, folderId }) =>
+    execute: ({ name, title, subtitle, theme, slides, folderId }) =>
       runBinaryFileTool(userId, {
         name,
         format: 'pptx',
@@ -308,9 +344,15 @@ export const buildUserWriteTools = (userId: string) => ({
         buildBuffer: () =>
           fileGenerationService.buildPptxBuffer({
             title: title ?? undefined,
+            subtitle: subtitle ?? undefined,
+            theme: theme ?? undefined,
             slides: slides.map((s) => ({
               title: s.title,
+              subtitle: s.subtitle ?? undefined,
               bullets: s.bullets ?? undefined,
+              callout: s.callout ?? undefined,
+              stats: s.stats ?? undefined,
+              table: s.table ?? undefined,
               notes: s.notes ?? undefined,
             })),
           }),

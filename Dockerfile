@@ -20,6 +20,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/src/assets ./src/assets
 COPY drizzle ./drizzle
 COPY drizzle.config.ts ./
 CMD ["npm", "run", "start"]

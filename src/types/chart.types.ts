@@ -71,15 +71,42 @@ export interface CreateGeneratedFileInput {
   folderId?: string | null;
 }
 
+export type DocumentTheme = 'indigo' | 'emerald' | 'ocean' | 'sunset' | 'slate';
+
+export interface DocumentThemePalette {
+  primary: string;
+  secondary: string;
+  lightBg: string;
+  darkBg: string;
+  textDark: string;
+  textMuted: string;
+  border: string;
+}
+
+export interface DocumentStat {
+  label: string;
+  value: string;
+}
+
+export interface DocumentTable {
+  headers: string[];
+  rows: string[][];
+}
+
 export interface DocumentSection {
   heading?: string;
   body?: string;
   bullets?: string[];
+  callout?: string;
+  stats?: DocumentStat[];
+  table?: DocumentTable;
 }
 
 export interface CreateDocumentFileInput {
   name: string;
   title: string;
+  subtitle?: string;
+  theme?: DocumentTheme;
   sections: DocumentSection[];
   folderId?: string | null;
 }
@@ -92,19 +119,26 @@ export interface SpreadsheetSheet {
 
 export interface CreateSpreadsheetFileInput {
   name: string;
+  theme?: DocumentTheme;
   sheets: SpreadsheetSheet[];
   folderId?: string | null;
 }
 
 export interface PresentationSlide {
   title: string;
+  subtitle?: string;
   bullets?: string[];
+  callout?: string;
+  stats?: DocumentStat[];
+  table?: DocumentTable;
   notes?: string;
 }
 
 export interface CreatePresentationFileInput {
   name: string;
   title?: string;
+  subtitle?: string;
+  theme?: DocumentTheme;
   slides: PresentationSlide[];
   folderId?: string | null;
 }
