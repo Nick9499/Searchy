@@ -9,10 +9,13 @@ import {
 } from '@/constants/chat.constant';
 import { BadRequestError } from '@/errors/app.error';
 import type {
+  AiUsageFeature,
+  AiUsageStatus,
   ChatMessage,
   ChatSource,
   ChatStreamEvent,
   ChatToolCallRecord,
+  RecordAiUsageInput,
   StreamContext,
   TavilySearchResponse,
 } from '@/types';
@@ -29,6 +32,7 @@ import {
   saveChatMessage,
 } from './chatHistory.service';
 import { groq } from '@ai-sdk/groq';
+import { recordAiUsageBatch } from './aiUsage.service';
 
 export const getAvailableModels = () => {
   const hasGoogle = Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY);
@@ -41,6 +45,22 @@ export const getAvailableModels = () => {
     return false;
   });
 };
+
+const DIRECT_TOOL_FEATURES = new Set<AiUsageFeature>([
+  'web_search',
+  'create_file',
+  'create_pdf',
+  'create_docx',
+  'create_xlsx',
+  'create_pptx',
+  'generate_image',
+  'create_folder',
+]);
+
+const mapToolToFeature = (toolName: string): AiUsageFeature =>
+  DIRECT_TOOL_FEATURES.has(toolName as AiUsageFeature)
+    ? (toolName as AiUsageFeature)
+    : 'drive_read';
 
 const resolveModelInstane = (
   messages: ChatMessage[],
@@ -244,6 +264,9 @@ export const streamChatResponse = async ({
     });
   }, HEARTBEAT_INTERVAL_MS);
 
+  const startedAt = Date.now();
+  let streamStatus: AiUsageStatus = 'success';
+
   try {
     const tools = {
       ...buildUserReadTools(userId),
@@ -291,6 +314,9 @@ export const streamChatResponse = async ({
     for await (const part of result.stream) {
       handleStreamPart(part, ctx);
     }
+  } catch (err) {
+    streamStatus = 'error';
+    throw err;
   } finally {
     clearInterval(heartbeatTimer);
 
@@ -307,5 +333,41 @@ export const streamChatResponse = async ({
         logger.error({ err }, 'Failed to save assistant chat message'),
       );
     }
+
+    const latencyMs = Date.now() - startedAt;
+    const provider = isGoogle ? 'google' : 'groq';
+
+    const usageEntries: RecordAiUsageInput[] = [
+      {
+        userId,
+        orgId,
+        conversationId: conversation.id,
+        feature: 'chat',
+        model: selectedModel,
+        provider,
+        status: streamStatus,
+        latencyMs,
+      },
+      ...collectedToolCalls.map((call) => {
+        const toolResult = call.result as { error?: unknown } | undefined;
+        const toolStatus: AiUsageStatus =
+          toolResult && typeof toolResult === 'object' && 'error' in toolResult
+            ? 'error'
+            : 'success';
+
+        return {
+          userId,
+          orgId,
+          conversationId: conversation.id,
+          feature: mapToolToFeature(call.toolName),
+          model: selectedModel,
+          provider,
+          status: toolStatus,
+          metadata: { toolName: call.toolName },
+        };
+      }),
+    ];
+
+    await recordAiUsageBatch(usageEntries);
   }
 };

@@ -10,9 +10,7 @@ import PptxGenJS from 'pptxgenjs';
 import { HeadingLevel, Paragraph, Document, Packer } from 'docx';
 import { env } from '@/config/env';
 import { BadRequestError } from '@/errors/app.error';
-import { generateImage } from 'ai';
 import { IMAGE_GENERATION_MODEL } from '@/constants/chat.constant';
-import { google } from '@ai-sdk/google';
 
 export const buildPdfBuffer = ({
   sections,
@@ -192,17 +190,55 @@ export const buildGeneratedImageBuffer = async ({
   prompt,
   aspectRatio,
 }: Pick<GenerateImageFileInput, 'prompt' | 'aspectRatio'>): Promise<Buffer> => {
-  if (!env.GOOGLE_GENERATIVE_AI_API_KEY) {
+  if (!env.CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN) {
     throw new BadRequestError(
-      'Image generation requires GOOGLE_GENERATIVE_AI_API_KEY',
+      'Image generation requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN',
     );
   }
 
-  const { image } = await generateImage({
-    model: google.image(IMAGE_GENERATION_MODEL),
-    prompt,
-    ...(aspectRatio ? { aspectRatio } : {}),
-  });
+  const finalPrompt =
+    aspectRatio && aspectRatio !== '1:1'
+      ? `${prompt} (${aspectRatio} aspect ratio)`
+      : prompt;
 
-  return Buffer.from(image.uint8Array);
+  const resp = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/run/${IMAGE_GENERATION_MODEL}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: finalPrompt,
+        steps: 4,
+      }),
+    },
+  );
+
+  if (!resp.ok) {
+    const errorText = await resp.text().catch(() => '');
+    throw new BadRequestError(
+      `Cloudflare image generation failed (${resp.status}): ${errorText || resp.statusText}`,
+    );
+  }
+
+  const contentType = resp.headers.get('content-type') ?? '';
+
+  if (contentType.includes('application/json')) {
+    const data = (await resp.json()) as {
+      result?: { image?: string };
+      errors?: Array<{ message?: string }>;
+    };
+
+    const base64Image = data.result?.image;
+    if (!base64Image) {
+      const msg = data.errors?.[0]?.message || 'No image returned';
+      throw new BadRequestError(`Cloudflare image generation failed: ${msg}`);
+    }
+    return Buffer.from(base64Image, 'base64');
+  }
+
+  const arrayBuffer = await resp.arrayBuffer();
+  return Buffer.from(arrayBuffer);
 };
