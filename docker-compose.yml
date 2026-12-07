@@ -46,6 +46,16 @@ services:
     volumes:
       - redisdata:/data
 
+  openbao:
+    image: quay.io/openbao/openbao:latest
+    restart: always
+    command: server -dev -dev-listen-address=0.0.0.0:8200
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: ${OPENBAO_DEV_ROOT_TOKEN:-dev-root-token}
+      VAULT_ADDR: http://127.0.0.1:8200
+    ports:
+      - "8200:8200"
+
   app:
     build:
       context: .
@@ -76,6 +86,12 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
+      OPENBAO_ADDR: http://openbao:8200
+      OPENBAO_TOKEN: ${OPENBAO_TOKEN:-dev-root-token}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      OPENBAO_TRANSIT_KEY: ${OPENBAO_TRANSIT_KEY:-searchy-app-key}
+      OPENBAO_KV_PATH: ${OPENBAO_KV_PATH:-secret/data/searchy}
     volumes:
       # Mount your local source code for live-reload without rebuilding the container!
       - ./src:/app/src

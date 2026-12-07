@@ -31,6 +31,7 @@ import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 import type { VerifyPayload } from '@/types';
 import { findPendingInviteByEmail, markInviteAccepted } from './invite.service';
+import { decryptSecret, encryptSecret } from './openbao.service';
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 
@@ -327,10 +328,11 @@ export const setupUser2FA = async (userId: string) => {
   const secret = generateSecret();
   const otpauth = generateURI({ secret, label: user.email, issuer: 'Searchy' });
   const qrCodeUrl = await QRCode.toDataURL(otpauth);
+  const encryptedSecret = await encryptSecret(secret);
 
   await db
     .update(users)
-    .set({ twoFactorSecret: secret, updatedAt: new Date() })
+    .set({ twoFactorSecret: encryptedSecret, updatedAt: new Date() })
     .where(eq(users.id, userId));
 
   return {
@@ -362,9 +364,11 @@ export const enableUser2FA = async (userId: string, code: string) => {
     throw new BadRequestError('Please initiate 2FA setup first');
   }
 
+  const plainSecret = await decryptSecret(user.twoFactorSecret);
+
   const { valid } = verifySync({
     token: code,
-    secret: user.twoFactorSecret,
+    secret: plainSecret,
     epochTolerance: 60,
   });
 
@@ -427,9 +431,10 @@ export const verifyUser2FALogin = async (
   let verified = false;
 
   if (code.length === 6 && /^\d+$/.test(code)) {
+    const plainSecret = await decryptSecret(user.twoFactorSecret);
     verified = verifySync({
       token: code,
-      secret: user.twoFactorSecret,
+      secret: plainSecret,
       epochTolerance: 60,
     }).valid;
   }
@@ -493,10 +498,11 @@ export const disableUser2FA = async (
     throw new UnauthorizedError('Invalid password');
   }
 
+  const plainSecret = await decryptSecret(user.twoFactorSecret);
   const { valid } = verifySync({
     token: code,
     epochTolerance: 60,
-    secret: user.twoFactorSecret,
+    secret: plainSecret,
   });
 
   if (!valid) {

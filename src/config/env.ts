@@ -49,6 +49,18 @@ const envSchema = z.object({
   GROQ_API_KEY: z.string().optional(),
   CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
   CLOUDFLARE_API_TOKEN: z.string().optional(),
+
+  // OpenBao (Secrets Management & Transit Encryption)
+  OPENBAO_ADDR: z.string().optional(),
+  OPENBAO_TOKEN: z.string().optional(),
+  OPENBAO_ROLE_ID: z.string().optional(),
+  OPENBAO_SECRET_ID: z.string().optional(),
+  OPENBAO_TRANSIT_KEY: z.string().default('searchy-app-key'),
+  OPENBAO_KV_PATH: z.string().default('secret/data/searchy'),
 });
 
 export const env = envSchema.parse(process.env);
+
+export const reloadEnv = () => {
+  Object.assign(env, envSchema.parse(process.env));
+};
