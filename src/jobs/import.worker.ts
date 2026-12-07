@@ -6,6 +6,7 @@ import {
   providerRegistry,
   type RemoteFileItem,
 } from '@/integrations';
+import { decryptSecret } from '@/services/openbao.service';
 import { uploadStreamToS3 } from '@/services/storage.service';
 import { Worker } from 'bullmq';
 import { and, eq } from 'drizzle-orm';
@@ -48,8 +49,10 @@ export const startImportWorker = () => {
       }
 
       const tokens: AuthTokens = {
-        accessToken: integration.accessToken,
-        refreshToken: integration.refreshToken,
+        accessToken: await decryptSecret(integration.accessToken),
+        refreshToken: integration.refreshToken
+          ? await decryptSecret(integration.refreshToken)
+          : null,
         expiresAt: integration.expiresAt,
       };
 

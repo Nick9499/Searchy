@@ -39,6 +39,19 @@ services:
     logging: *default-logging
     # Note: 6379 is not exposed to internet for security. Only internal Docker containers access it.
 
+  openbao:
+    image: quay.io/openbao/openbao:latest
+    restart: always
+    command: server -config=/openbao/config/config.hcl
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+    volumes:
+      - ./openbao/config.hcl:/openbao/config/config.hcl:ro
+      - openbao_data:/openbao/file
+    mem_limit: 192m
+    logging: *default-logging
+    # Note: 8200 is not exposed to internet for security. Only internal Docker containers access it.
+
   app:
     image: ghcr.io/nick9499/searchy:latest
     restart: always
@@ -73,6 +86,12 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
+      OPENBAO_ADDR: ${OPENBAO_ADDR:-http://openbao:8200}
+      OPENBAO_TOKEN: ${OPENBAO_TOKEN}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      OPENBAO_TRANSIT_KEY: ${OPENBAO_TRANSIT_KEY:-searchy-app-key}
+      OPENBAO_KV_PATH: ${OPENBAO_KV_PATH:-secret/data/searchy}
     depends_on:
       db:
         condition: service_healthy
@@ -111,3 +130,4 @@ volumes:
   redisdata:
   caddy_data:
   caddy_config:
+  openbao_data:

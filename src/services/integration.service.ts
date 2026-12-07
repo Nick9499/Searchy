@@ -12,6 +12,7 @@ import { isProviderEnabledForOrg } from './organization.service';
 import { isInvalidGrantError } from '@/utils/oauth';
 import type { ImportCloudItemInput } from '@/validators/integration.validator';
 import { importQueue } from '@/jobs/queue';
+import { decryptSecret, encryptSecret } from './openbao.service';
 
 export const getProviderAuthUrl = (
   providerName: IntegrationProvider,
@@ -63,23 +64,28 @@ export const handleProviderCallback = async (
     )
     .limit(1);
 
+  const encryptedAccessToken = await encryptSecret(tokens.accessToken);
+  const encryptRefreshToken = tokens.refreshToken
+    ? await encryptSecret(tokens.refreshToken)
+    : (existing?.refreshToken ?? null);
+
   if (existing) {
     await db
       .update(userIntegrations)
       .set({
-        accessToken: tokens.accessToken,
+        accessToken: encryptedAccessToken,
         provider: providerName,
         expiresAt: tokens.expiresAt,
-        refreshToken: tokens.refreshToken || existing.refreshToken,
+        refreshToken: encryptRefreshToken,
         updatedAt: new Date(),
       })
       .where(eq(userIntegrations.id, existing.id));
   } else {
     await db.insert(userIntegrations).values({
-      accessToken: tokens.accessToken,
+      accessToken: encryptedAccessToken,
       provider: providerName,
       userId,
-      refreshToken: tokens.refreshToken,
+      refreshToken: encryptRefreshToken,
       expiresAt: tokens.expiresAt,
     });
   }
@@ -114,7 +120,14 @@ export const listRemoteFiles = async (
   const provider = providerRegistry.get(providerName);
 
   try {
-    return await provider.listItems(integration, remoteFolderId);
+    const decryptedTokens = {
+      accessToken: await decryptSecret(integration.accessToken),
+      refreshToken: integration.refreshToken
+        ? await decryptSecret(integration.refreshToken)
+        : null,
+      expiresAt: integration.expiresAt,
+    };
+    return await provider.listItems(decryptedTokens, remoteFolderId);
   } catch (error: unknown) {
     if (isInvalidGrantError(error)) {
       await db
