@@ -42,7 +42,7 @@ services:
   openbao:
     image: quay.io/openbao/openbao:latest
     restart: always
-    command: server -config=/openbao/config/config.hcl
+    command: server
     environment:
       VAULT_ADDR: http://127.0.0.1:8200
     volumes:
