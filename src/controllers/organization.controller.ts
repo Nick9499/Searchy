@@ -6,10 +6,13 @@ import {
   listOrganizations,
   updateOrganizationSettings,
 } from '@/services/organization.service';
+import { updateOrgPlan as updateOrganizationPlan } from '@/services/plan.service';
+import type { AuthRequest } from '@/types';
 import type {
   AssignUserOrgInput,
   CreateOrgInput,
   OrgIdParamInput,
+  UpdateOrgPlanInput,
   UpdateOrgSettingsInput,
 } from '@/validators/organization.validator';
 import type { Request, Response } from 'express';
@@ -69,4 +72,20 @@ export const assignUser = async (
 
   const user = await assignUserToOrganization(orgId, userId, role);
   res.json({ message: 'User assigned to organization successfully', user });
+};
+
+export const updateOrgPlan = async (
+  req: AuthRequest<OrgIdParamInput, unknown, UpdateOrgPlanInput>,
+  res: Response,
+) => {
+  const subscription = await updateOrganizationPlan(
+    req.params.orgId,
+    req.body.plan,
+    req.body.status,
+  );
+
+  res.json({
+    message: 'Organization plan updated successfully',
+    subscription,
+  });
 };

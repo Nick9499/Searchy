@@ -12,6 +12,7 @@ import type {
 } from '@/validators/chat.validator';
 import type { Response } from 'express';
 import * as chatHistoryService from '@/services/chatHistory.service';
+import { assertWithinAiLimits } from '@/services/plan.service';
 
 export const chatWithAi = async (
   req: AuthRequest<Record<string, never>, unknown, ChatRequestInput>,
@@ -22,6 +23,8 @@ export const chatWithAi = async (
   }
 
   const { messages, enableWebSearch, conversationId, model } = req.body;
+
+  await assertWithinAiLimits(req.userId, req.orgId, model);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');

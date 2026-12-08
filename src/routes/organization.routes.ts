@@ -4,6 +4,7 @@ import {
   deleteOrg,
   getOrganizationDetails,
   listAllOrganizations,
+  updateOrgPlan,
   updateSettngs,
 } from '@/controllers/organization.controller';
 import { authenticate, requireSuperAdmin } from '@/middlewares/auth.middleware';
@@ -12,6 +13,7 @@ import {
   assignUserOrgSchema,
   createOrgSchema,
   orgIdParamSchema,
+  updateOrgPlanSchema,
   updateOrgSettingsSchema,
 } from '@/validators/organization.validator';
 import { Router } from 'express';
@@ -30,5 +32,6 @@ router.patch(
 );
 router.delete('/:orgId', validate(orgIdParamSchema), deleteOrg);
 router.post('/:orgId/users', validate(assignUserOrgSchema), assignUser);
+router.patch('/:orgId/plan', validate(updateOrgPlanSchema), updateOrgPlan);
 
 export default router;
