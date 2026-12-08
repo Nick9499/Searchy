@@ -20,7 +20,6 @@ const app = express();
 
 // Trust reverse proxy (Caddy) for correct client IP and rate limiting
 app.set('trust proxy', 1);
-
 // Mount HTTP request logger early so all requests get traced
 app.use(httpLogger);
 

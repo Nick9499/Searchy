@@ -39,9 +39,20 @@ export const assignUserOrgSchema = {
   }),
 };
 
+export const updateOrgPlanSchema = {
+  params: orgIdParamsSchema,
+  body: z.object({
+    plan: z.enum(['free', 'pro', 'team']),
+    status: z
+      .enum(['active', 'trialing', 'past_due', 'canceled'])
+      .default('active'),
+  }),
+};
+
 export type CreateOrgInput = z.infer<typeof createOrgSchema>;
 export type OrgIdParamInput = z.infer<typeof orgIdParamsSchema>;
 export type UpdateOrgSettingsInput = z.infer<
   typeof updateOrgSettingsSchema.body
 >;
 export type AssignUserOrgInput = z.infer<typeof assignUserOrgSchema.body>;
+export type UpdateOrgPlanInput = z.infer<typeof updateOrgPlanSchema.body>;
